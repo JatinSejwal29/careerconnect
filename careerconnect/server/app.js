@@ -10,8 +10,15 @@ const app = express();
 app.set('trust proxy', 1); // needed behind Render's proxy (correct client IPs + https URLs)
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })); // allow frontend to show /uploads files
-const origins = (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim());
-app.use(cors({ origin: origins, credentials: true }));
+// CLIENT_URL is a comma-separated list. "*" matches one wildcard segment (e.g. Vercel deployment IDs).
+const origins = (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim().replace(/\/$/, ''));
+const toRegex = (p) => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+') + '$', 'i');
+const matchers = origins.map(toRegex);
+app.use(cors({
+  origin: (origin, cb) => cb(null, !origin || matchers.some((m) => m.test(origin))),
+  credentials: true,
+}));
+
 app.use(express.json({ limit: '1mb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
